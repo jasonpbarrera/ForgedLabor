@@ -128,9 +128,15 @@ ROUTES = [
         "og_image": f"{DOMAIN}/images/og-home.png",
     },
     {
+        "path": "/services",
+        "title": "Moving, Loading & Commercial Installation Services | Forged Labor",
+        "description": "Explore Forged Labor's full moving & labor services in Cleveland & Chattanooga, TN: local & long-distance moving, ABF/U-Pack & PODS loading, packing, gun safes, commercial gym installation, and cleanouts.",
+        "og_image": f"{DOMAIN}/images/og-home.png",
+    },
+    {
         "path": "/labor-only-movers-cleveland-tn",
-        "title": "Labor-Only Movers, PODS & U-Haul Loading in Cleveland, TN | Forged Labor",
-        "description": "Verified U-Haul MovingHelper provider in Cleveland & Chattanooga, TN. Hire 2–5 strong, insured movers to load or unload your rental truck, PODS container, or storage unit.",
+        "title": "Labor-Only Movers, ABF / U-Pack, PODS & U-Haul Loading | Forged Labor",
+        "description": "Verified U-Haul MovingHelper provider in Cleveland & Chattanooga, TN. Hire 2–5 strong, insured movers to load or unload ABF / U-Pack freight trailers, PODS, U-Box, 1-800-PACK-RAT, U-Haul, Penske, or Budget trucks.",
         "og_image": f"{DOMAIN}/images/og-home.png",
     },
     {
@@ -141,8 +147,8 @@ ROUTES = [
     },
     {
         "path": "/terms",
-        "title": "Terms of Service | Forged Labor LLC",
-        "description": "Terms of Service, deposit, cancellation, and refund policies for Forged Labor LLC moving and commercial installation services.",
+        "title": "Terms of Service & Refund Policy | Forged Labor LLC",
+        "description": "Terms of Service, billing time policies for labor-only vs. full-service moves, deposit, cancellation, and refund policies for Forged Labor LLC.",
         "og_image": f"{DOMAIN}/images/og-home.png",
     },
 ]

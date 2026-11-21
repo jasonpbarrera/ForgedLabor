@@ -1,97 +1,216 @@
 @page "/services"
 @inject IOptions<BusinessSettings> BusinessConfig
-@inject IOptions<ServicesPageSettings> ServicesConfig
-@inject IOptions<ThemeSettings> ThemeConfig
 
-<PageTitle>Services | @BusinessConfig.Value.ShortName</PageTitle>
+<PageTitle>Moving, Loading &amp; Commercial Installation Services | Forged Labor</PageTitle>
+<HeadContent>
+    <meta name="description" content="Explore Forged Labor's full moving &amp; labor services in Cleveland &amp; Chattanooga, TN: local &amp; long-distance moving, ABF/U-Pack &amp; PODS loading, packing, gun safes, commercial gym installation, and cleanouts." />
+    <link rel="canonical" href="https://forgedlabor.com/services" />
+</HeadContent>
 
-<section style="background: linear-gradient(135deg, #18181b 0%, #09090b 100%); color: #ffffff; padding: 4rem 1.5rem; border-bottom: 2px solid var(--brand-accent); text-align: center;">
-    <div style="max-width: 900px; margin: 0 auto;">
-        <span style="display: inline-block; background: rgba(240, 82, 61, 0.15); color: var(--brand-accent); padding: 0.35rem 1rem; border-radius: 9999px; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 1rem; border: 1px solid rgba(240, 82, 61, 0.3);">
-            Cleveland, TN Moving Capabilities
-        </span>
-        <h1 style="font-size: clamp(2.2rem, 4vw, 3.2rem); font-weight: 900; text-transform: uppercase; margin: 0 0 1rem;">
-            @ServicesConfig.Value.Heading
-        </h1>
-        <p style="font-size: 1.15rem; color: #a1a1aa; max-width: 720px; margin: 0 auto; line-height: 1.6;">
-            @ServicesConfig.Value.LeadText
-        </p>
+<section class="sec-subpage-header">
+    <div class="container-wide">
+        <div class="subpage-header-content">
+            <div style="font-family: var(--font-heading); font-size: clamp(0.85rem, 1.4vw, 1rem); color: var(--brand-accent); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.9rem;">
+                FORGED LABOR | COMPLETE CAPABILITIES HUB
+            </div>
+            <h1 class="subpage-heading">
+                MOVING, LOADING &amp;<br />
+                <span class="text-gold">SPECIALTY SERVICES</span>
+            </h1>
+            <h4 class="subpage-subheading">
+                CLEVELAND, CHATTANOOGA, OOLTEWAH &amp; SOUTHEAST TENNESSEE
+            </h4>
+            <p class="subpage-lead">
+                From full-service residential &amp; interstate moves to ABF/U-Pack freight trailers, gun safes, commercial fitness installations, and cleanouts—every job is backed by an insured, athletic crew and transparent billing.
+            </p>
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; flex-wrap: wrap;">
+                <a href="/appointments" class="sqsp-btn-pill-yellow">
+                    BOOK YOUR CREW
+                </a>
+                <a href="tel:@BusinessConfig.Value.PhoneNumber" class="sqsp-btn-outline" style="border-radius: 9999px;">
+                    CALL (423) 715-4254
+                </a>
+            </div>
+        </div>
     </div>
 </section>
 
-<div style="max-width: 1200px; margin: 4rem auto; padding: 0 1.5rem;">
-    <!-- Core Services Grid -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 2rem; margin-bottom: 4rem;">
-        @foreach (var service in ServicesConfig.Value.Services)
-        {
-            <div style="background: #18181b; border: 1px solid #27272a; border-radius: 10px; padding: 2.25rem 2rem; display: flex; flex-direction: column; justify-content: space-between;">
+<div class="marquee-wrapper">
+    <div class="marquee-track">
+        <span class="marquee-item">FULL-SERVICE MOVES - ABF / U-PACK &amp; PODS LOADING - COMMERCIAL GYM INSTALLS - PACKING &amp; SAFES - CLEANOUTS - &nbsp;</span>
+        <span class="marquee-item">FULL-SERVICE MOVES - ABF / U-PACK &amp; PODS LOADING - COMMERCIAL GYM INSTALLS - PACKING &amp; SAFES - CLEANOUTS - &nbsp;</span>
+        <span class="marquee-item">FULL-SERVICE MOVES - ABF / U-PACK &amp; PODS LOADING - COMMERCIAL GYM INSTALLS - PACKING &amp; SAFES - CLEANOUTS - &nbsp;</span>
+    </div>
+</div>
+
+<!-- ALL 5 SERVICE CATEGORIES -->
+<section class="sec-white">
+    <div class="container-wide">
+        <h2 style="font-size: clamp(2.2rem, 4.2vw, 3.2rem); color: var(--brand-accent); text-transform: uppercase; margin-bottom: 0.35rem; font-family: var(--font-heading);">
+            EVERYTHING WE HANDLE
+        </h2>
+        <h4 style="font-size: 1.1rem; color: #000000; text-transform: uppercase; margin-bottom: 2.5rem; font-family: var(--font-heading); font-weight: 900;">
+            RESIDENTIAL, LABOR-ONLY, SPECIALTY &amp; COMMERCIAL SOLUTIONS
+        </h4>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 2rem;">
+
+            <!-- 1. General Moving Services -->
+            <article class="accordion-box" style="padding: 2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem;">
                 <div>
-                    <div style="font-size: 2.5rem; margin-bottom: 1.25rem;">@service.Icon</div>
-                    <h3 style="color: #ffffff; font-size: 1.35rem; font-weight: 800; margin: 0 0 1rem; text-transform: uppercase;">
-                        @service.Title
+                    <h3 style="font-family: var(--font-heading); color: #000000; font-size: 1.3rem; text-transform: uppercase; border-bottom: 3px solid var(--brand-accent); padding-bottom: 0.5rem; margin-bottom: 1rem;">
+                        1. GENERAL MOVING SERVICES
                     </h3>
-                    <p style="color: #a1a1aa; font-size: 0.95rem; line-height: 1.6; margin: 0 0 1.5rem;">
-                        @service.Description
+                    <ul class="accordion-desc" style="padding-left: 1.2rem; line-height: 1.75; margin: 0;">
+                        <li>Local, in-state &amp; interstate / long-distance moving</li>
+                        <li>Full-service residential, apartment &amp; condo moves</li>
+                        <li>Senior moving &amp; white-glove / premium care</li>
+                        <li>Last-minute &amp; same-day assistance (subject to availability)</li>
+                        <li>Small moves, single-item moves &amp; in-home rearranging</li>
+                        <li>Furniture pickup, delivery, disassembly &amp; reassembly</li>
+                        <li>Storage unit moves, transfers &amp; office relocations</li>
+                    </ul>
+                </div>
+                <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                    <a href="/movers-chattanooga-tn" style="color: #000000; font-weight: 900; text-decoration: underline; font-size: 0.9rem;">Chattanooga →</a>
+                    <a href="/movers-ooltewah-tn" style="color: #000000; font-weight: 900; text-decoration: underline; font-size: 0.9rem;">Ooltewah →</a>
+                    <a href="/appointments" style="color: #000000; font-weight: 900; text-decoration: underline; font-size: 0.9rem;">Book Move →</a>
+                </div>
+            </article>
+
+            <!-- 2. Labor-Only, Container & Freight Trailer Loading -->
+            <article class="accordion-box" style="padding: 2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem;">
+                <div>
+                    <h3 style="font-family: var(--font-heading); color: #000000; font-size: 1.3rem; text-transform: uppercase; border-bottom: 3px solid var(--brand-accent); padding-bottom: 0.5rem; margin-bottom: 1rem;">
+                        2. LABOR-ONLY, PODS &amp; ABF / U-PACK LOADING
+                    </h3>
+                    <ul class="accordion-desc" style="padding-left: 1.2rem; line-height: 1.75; margin: 0;">
+                        <li><strong>ABF Freight &amp; U-Pack</strong> elevated trailer loading &amp; unloading</li>
+                        <li><strong>U-Haul, Penske &amp; Budget</strong> rental truck loading &amp; unloading</li>
+                        <li><strong>PODS, U-Haul U-Box &amp; 1-800-PACK-RAT</strong> containers</li>
+                        <li>Portable storage container &amp; storage unit loading/unloading</li>
+                        <li>Customer-provided truck &amp; enclosed trailer assistance</li>
+                        <li>Wall-to-wall architectural stacking to prevent transit shift</li>
+                    </ul>
+                </div>
+                <div>
+                    <a href="/labor-only-movers-cleveland-tn" class="sqsp-btn-primary" style="background: #000000; color: var(--brand-accent); border-color: #000000; padding: 0.65rem 1.25rem; font-size: 0.85rem;">
+                        LABOR-ONLY &amp; ABF / U-PACK DETAILS →
+                    </a>
+                </div>
+            </article>
+
+            <!-- 3. Packing & Specialty Moving -->
+            <article class="accordion-box" style="padding: 2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem;">
+                <div>
+                    <h3 style="font-family: var(--font-heading); color: #000000; font-size: 1.3rem; text-transform: uppercase; border-bottom: 3px solid var(--brand-accent); padding-bottom: 0.5rem; margin-bottom: 1rem;">
+                        3. PACKING &amp; SPECIALTY MOVING
+                    </h3>
+                    <ul class="accordion-desc" style="padding-left: 1.2rem; line-height: 1.75; margin: 0;">
+                        <li>Residential packing, unpacking &amp; furniture prep/wrapping</li>
+                        <li>Heavy furniture, appliances &amp; specialty item transport</li>
+                        <li>Large rolling toolboxes &amp; shop equipment moving</li>
+                        <li><strong>Gun safe moving</strong> (subject to weight &amp; access requirements)</li>
+                        <li>Furniture disassembly, protected transport &amp; reassembly</li>
+                    </ul>
+                    <p style="font-size: 0.85rem; color: #444444; margin: 0.85rem 0 0;">
+                        <em>Note: Items over ~600 lbs require advance disclosure. We do not move pianos or hot tubs.</em>
                     </p>
                 </div>
                 <div>
-                    <a href="/appointments" style="display: inline-flex; align-items: center; gap: 0.4rem; background: var(--brand-accent); color: #ffffff; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 700; font-size: 0.9rem; text-decoration: none;">
-                        <span>Schedule Service</span>
-                        <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M5 13h11.86l-5.43 5.43 1.42 1.42L21.14 12l-8.29-8.29-1.42 1.42L16.86 11H5v2z"/></svg>
+                    <a href="/appointments" style="color: #000000; font-weight: 900; text-decoration: underline; font-size: 0.9rem;">Request Packing / Specialty Crew →</a>
+                </div>
+            </article>
+
+            <!-- 4. Fitness Equipment & Commercial Services -->
+            <article class="accordion-box" style="padding: 2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem;">
+                <div>
+                    <h3 style="font-family: var(--font-heading); color: #000000; font-size: 1.3rem; text-transform: uppercase; border-bottom: 3px solid var(--brand-accent); padding-bottom: 0.5rem; margin-bottom: 1rem;">
+                        4. FITNESS EQUIPMENT &amp; COMMERCIAL INSTALLS
+                    </h3>
+                    <ul class="accordion-desc" style="padding-left: 1.2rem; line-height: 1.75; margin: 0;">
+                        <li>Commercial fitness equipment installation &amp; gym setups</li>
+                        <li>Commercial freight receiving, unloading &amp; facility staging</li>
+                        <li>Collegiate weight rooms, power racks &amp; functional trainers</li>
+                        <li>Commercial gym relocations &amp; facility reconfigurations</li>
+                        <li>Residential home gym moving, treadmills, cardio &amp; strength</li>
+                        <li>Floor protection, precision leveling &amp; concrete anchoring</li>
+                    </ul>
+                </div>
+                <div>
+                    <a href="/commercial" class="sqsp-btn-primary" style="background: #000000; color: var(--brand-accent); border-color: #000000; padding: 0.65rem 1.25rem; font-size: 0.85rem;">
+                        COMMERCIAL FITNESS DIVISION →
+                    </a>
+                </div>
+            </article>
+
+            <!-- 5. Additional Services -->
+            <article class="accordion-box" style="padding: 2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem;">
+                <div>
+                    <h3 style="font-family: var(--font-heading); color: #000000; font-size: 1.3rem; text-transform: uppercase; border-bottom: 3px solid var(--brand-accent); padding-bottom: 0.5rem; margin-bottom: 1rem;">
+                        5. CLEANOUTS, REMOVAL &amp; DELIVERY HELP
+                    </h3>
+                    <ul class="accordion-desc" style="padding-left: 1.2rem; line-height: 1.75; margin: 0;">
+                        <li>Junk removal &amp; disposal</li>
+                        <li>Unwanted furniture removal &amp; haul-away</li>
+                        <li>Garage &amp; storage unit cleanouts</li>
+                        <li>Business equipment moving &amp; specialty deliveries</li>
+                        <li>Loading &amp; unloading assistance for third-party deliveries</li>
+                    </ul>
+                </div>
+                <div>
+                    <a href="/contact" style="color: #000000; font-weight: 900; text-decoration: underline; font-size: 0.9rem;">Get a Cleanout / Delivery Quote →</a>
+                </div>
+            </article>
+
+        </div>
+    </div>
+</section>
+
+<!-- TRANSPARENT BILLING & INSURANCE CALLOUT -->
+<section class="sec-dark-bold">
+    <div class="container-wide">
+        <div class="grid-2col sec2-mobile-reverse">
+            <div class="sec2-img-col">
+                <img src="images/forged-labor-moving-services.webp" alt="Forged Labor Moving Crew and Equipment in Cleveland TN" class="sqsp-clean-img" loading="lazy" />
+            </div>
+            <div class="sec2-text-col">
+                <h2 style="font-size: clamp(2.1rem, 3.8vw, 3rem); color: #ffffff; margin-bottom: 1.25rem; text-transform: lowercase;">
+                    insured. transparent. zero surprises.
+                </h2>
+                <p style="font-size: 1.05rem; font-weight: 700; color: #ffffff; margin-bottom: 1.15rem; line-height: 1.65;">
+                    Every move includes Commercial General Liability and Cargo insurance coverage—plus crystal-clear billing policies upfront so you always know how your job is billed.
+                </p>
+                <p style="font-size: 1rem; color: #e4e4e7; margin-bottom: 1.5rem; line-height: 1.65;">
+                    Want to review how labor-only billing differs from full-service truck moves, our two-hour minimum, or our cancellation policy? Everything is published openly on our <a href="/terms" style="color: var(--brand-accent); font-weight: 700; text-decoration: underline;">Terms of Service</a>.
+                </p>
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                    <a href="/appointments" class="sqsp-btn-pill-yellow">
+                        OPEN LIVE SCHEDULER
+                    </a>
+                    <a href="/terms" class="sqsp-btn-outline" style="border-radius: 9999px;">
+                        VIEW BILLING &amp; TERMS →
                     </a>
                 </div>
             </div>
-        }
-    </div>
-
-    <!-- Insurance & Equipment Spotlight Card -->
-    <div style="background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 2.5rem; margin-bottom: 4rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2.5rem; align-items: center;">
-        <div>
-            <span style="color: var(--brand-accent); font-weight: 800; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-bottom: 0.5rem;">
-                Peace of Mind Guarantee
-            </span>
-            <h2 style="color: #ffffff; font-size: 2rem; font-weight: 800; text-transform: uppercase; margin: 0 0 1rem;">
-                @ServicesConfig.Value.SpotlightHeading
-            </h2>
-            <p style="color: #a1a1aa; font-size: 1rem; line-height: 1.7; margin-bottom: 1.5rem;">
-                @ServicesConfig.Value.SpotlightText
-            </p>
-            <ul style="color: #d4d4d8; font-size: 0.95rem; line-height: 1.8; padding-left: 1.25rem; margin: 0 0 1.5rem;">
-                <li>Commercial furniture blankets & custom wrapping</li>
-                <li>Heavy-duty ratchets, hand trucks, & four-wheel dollies</li>
-                <li>Tight truck loading technique to prevent shift during transit</li>
-                <li>No hidden fuel fees, surprise taxes, or extra stairs surcharges</li>
-            </ul>
-            <a href="/appointments" style="display: inline-flex; align-items: center; gap: 0.5rem; color: var(--brand-accent); font-weight: 700; text-decoration: none;">
-                <span>Schedule a 30-Minute Consultation →</span>
-            </a>
-        </div>
-
-        <div>
-            <div style="border-radius: 10px; overflow: hidden; border: 2px solid #27272a;">
-                <img src="images/forged-labor-moving-services.webp" alt="Forged Labor Equipment and Moving Truck" style="width: 100%; height: auto; display: block;" />
-            </div>
         </div>
     </div>
+</section>
 
-    <!-- Hiring Banner -->
-    @if (ServicesConfig.Value.ShowHiringBanner)
-    {
-        <div style="background: linear-gradient(135deg, #1f1f23 0%, #121214 100%); border: 1px solid #27272a; border-radius: 12px; padding: 2.5rem; text-align: center;">
-            <h2 style="color: #ffffff; font-size: 1.85rem; font-weight: 800; text-transform: uppercase; margin: 0 0 0.75rem;">
-                @ServicesConfig.Value.HiringHeading
-            </h2>
-            <p style="color: #a1a1aa; font-size: 1rem; max-width: 620px; margin: 0 auto 1.75rem; line-height: 1.6;">
-                @ServicesConfig.Value.HiringText
-            </p>
-            <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
-                <a href="tel:@BusinessConfig.Value.PhoneNumber" style="background: var(--brand-accent); color: #ffffff; padding: 0.75rem 1.75rem; border-radius: 6px; font-weight: 700; text-decoration: none;">
-                    Call to Inquire: (423) 715-4254
-                </a>
-                <a href="mailto:@BusinessConfig.Value.AdminEmail" style="background: #27272a; color: #ffffff; padding: 0.75rem 1.75rem; border-radius: 6px; font-weight: 700; text-decoration: none; border: 1px solid #3f3f46;">
-                    Email Resume / Info
-                </a>
-            </div>
+<!-- SERVICE AREA LINKS -->
+<section class="sec-gold-reviews">
+    <div class="container-wide" style="text-align: center; max-width: 900px; margin: 0 auto;">
+        <h2 style="font-size: clamp(1.9rem, 3.8vw, 2.8rem); color: #000000; text-transform: uppercase; margin-bottom: 0.75rem;">
+            SERVING SOUTHEAST TENNESSEE &amp; BEYOND
+        </h2>
+        <p style="font-size: 1.05rem; color: #111111; line-height: 1.65; margin-bottom: 2rem;">
+            Explore our dedicated local pages or call Ben directly at <strong>(423) 715-4254</strong> to lock in your date.
+        </p>
+        <div style="display: flex; gap: 0.85rem; justify-content: center; flex-wrap: wrap;">
+            <a href="/movers-chattanooga-tn" class="sqsp-btn-primary" style="background: #000000; color: var(--brand-accent); border-color: #000000;">CHATTANOOGA MOVERS</a>
+            <a href="/movers-ooltewah-tn" class="sqsp-btn-primary" style="background: #000000; color: var(--brand-accent); border-color: #000000;">OOLTEWAH MOVERS</a>
+            <a href="/labor-only-movers-cleveland-tn" class="sqsp-btn-primary" style="background: #000000; color: var(--brand-accent); border-color: #000000;">LABOR-ONLY &amp; ABF / U-PACK</a>
+            <a href="/commercial" class="sqsp-btn-primary" style="background: #ffffff; color: #000000; border-color: #000000;">COMMERCIAL FITNESS</a>
         </div>
-    }
-</div>
+    </div>
+</section>
