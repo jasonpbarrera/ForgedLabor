@@ -18,6 +18,9 @@
     }
 
     window.forgedTrack = trackEvent;
+    window.forgedIsClarityLoaded = function () {
+        return !!window.__clarityLoaded;
+    };
 
     document.addEventListener('click', function (ev) {
         var link = ev.target && ev.target.closest ? ev.target.closest('a') : null;

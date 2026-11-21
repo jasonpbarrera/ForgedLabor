@@ -1,6 +1,9 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @using System.Reflection
 @inject IOptions<BusinessSettings> BusinessConfig
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <div class="site-wrapper">
     <!-- Squarespace Header (Exact 1:1 Match to image.png) -->
@@ -188,6 +191,44 @@
         ?? DateTime.UtcNow.ToString("MMM d, yyyy");
 
     private bool isMenuOpen = false;
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += HandleLocationChanged;
+    }
+
+    private async void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        try
+        {
+            var relPath = Navigation.ToBaseRelativePath(e.Location).Split('?', '#')[0].Trim('/');
+            var isExcluded =
+                relPath.Equals("appointments", StringComparison.OrdinalIgnoreCase) ||
+                relPath.StartsWith("appointments/", StringComparison.OrdinalIgnoreCase) ||
+                relPath.Equals("contact", StringComparison.OrdinalIgnoreCase) ||
+                relPath.StartsWith("contact/", StringComparison.OrdinalIgnoreCase) ||
+                relPath.Equals("admin", StringComparison.OrdinalIgnoreCase) ||
+                relPath.StartsWith("admin/", StringComparison.OrdinalIgnoreCase);
+
+            if (isExcluded)
+            {
+                var clarityLoaded = await JS.InvokeAsync<bool>("forgedIsClarityLoaded");
+                if (clarityLoaded)
+                {
+                    Navigation.NavigateTo(e.Location, forceLoad: true);
+                }
+            }
+        }
+        catch
+        {
+            // Never disrupt navigation if JS interop is unavailable
+        }
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
 
     private void ToggleMenu()
     {
