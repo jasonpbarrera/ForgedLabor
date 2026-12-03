@@ -14,6 +14,9 @@ namespace SmallBusinessSite.Api
 {
     public class ScheduleFunction
     {
+        private const string DefaultDeposit150Url = "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/ReservationStation";
+        private const string DefaultDeposit250Url = "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/DibsAndDollars";
+
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             PropertyNameCaseInsensitive = true,
@@ -29,12 +32,25 @@ namespace SmallBusinessSite.Api
             _logger = logger;
         }
 
+        private static string? GetDepositPaymentLink(int depositCents)
+        {
+            if (depositCents <= 0) return null;
+
+            string? url = depositCents >= 25000
+                ? Environment.GetEnvironmentVariable("DEPOSIT_LINK_250") ?? DefaultDeposit250Url
+                : Environment.GetEnvironmentVariable("DEPOSIT_LINK_150") ?? DefaultDeposit150Url;
+
+            return string.IsNullOrWhiteSpace(url) ? null : url.Trim();
+        }
+
         // 1. Public Availability Endpoint (No PII returned)
         [Function("GetPublicSchedule")]
         public async Task<HttpResponseData> GetPublicSchedule(
             [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "schedule")] HttpRequestData req)
         {
             string businessId = GetQueryParam(req.Url, "businessId") ?? "forged-labor";
+            bool paymentLinksConfigured = !string.IsNullOrWhiteSpace(GetDepositPaymentLink(15000)) &&
+                                          !string.IsNullOrWhiteSpace(GetDepositPaymentLink(25000));
 
             if (!TryGetCosmosCredentials(out string endpoint, out string key, out string databaseId))
             {
@@ -43,6 +59,7 @@ namespace SmallBusinessSite.Api
                 {
                     configured = false,
                     stripeConfigured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY")),
+                    paymentLinksConfigured,
                     bookedSlots = Array.Empty<PublicSlotDto>()
                 });
                 return fallbackResp;
@@ -65,6 +82,7 @@ namespace SmallBusinessSite.Api
             {
                 configured = true,
                 stripeConfigured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY")),
+                paymentLinksConfigured,
                 bookedSlots = activeSlots
             });
             return resp;
@@ -178,7 +196,7 @@ namespace SmallBusinessSite.Api
             // Send instant Brevo notification (env vars or Cosmos clients container fallback)
             await TrySendBookingNotificationAsync(bookingDoc, endpoint, key, databaseId);
 
-            // If deposit required and Stripe is configured, create a Stripe Checkout Session
+            // If deposit required: use Stripe Checkout if configured, otherwise redirect to Forged Labor's GoDaddy Pay Link
             string? stripeSecretKey = Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY");
             if (depositCents > 0 && !string.IsNullOrWhiteSpace(stripeSecretKey))
             {
@@ -202,11 +220,30 @@ namespace SmallBusinessSite.Api
                         status = "checkout_required",
                         bookingId = bookingDoc.Id,
                         checkoutUrl,
+                        paymentProvider = "stripe",
                         depositAmount = depositDollars,
-                        stripeConfigured = true
+                        stripeConfigured = true,
+                        paymentLinksConfigured = true
                     });
                     return checkoutResp;
                 }
+            }
+
+            string? depositPaymentLink = GetDepositPaymentLink(depositCents);
+            if (depositCents > 0 && !string.IsNullOrWhiteSpace(depositPaymentLink))
+            {
+                var payLinkResp = req.CreateResponse(HttpStatusCode.Created);
+                await payLinkResp.WriteAsJsonAsync(new
+                {
+                    status = "checkout_required",
+                    bookingId = bookingDoc.Id,
+                    checkoutUrl = depositPaymentLink,
+                    paymentProvider = "godaddy",
+                    depositAmount = depositDollars,
+                    stripeConfigured = false,
+                    paymentLinksConfigured = true
+                });
+                return payLinkResp;
             }
 
             var okResp = req.CreateResponse(HttpStatusCode.Created);
@@ -215,7 +252,8 @@ namespace SmallBusinessSite.Api
                 status = bookingDoc.Status,
                 bookingId = bookingDoc.Id,
                 depositAmount = depositDollars,
-                stripeConfigured = !string.IsNullOrWhiteSpace(stripeSecretKey)
+                stripeConfigured = !string.IsNullOrWhiteSpace(stripeSecretKey),
+                paymentLinksConfigured = !string.IsNullOrWhiteSpace(GetDepositPaymentLink(15000))
             });
             return okResp;
         }
@@ -434,6 +472,58 @@ namespace SmallBusinessSite.Api
             return resp;
         }
 
+        // 7. Admin: Confirm Deposit Paid (e.g., after receiving GoDaddy Payments / Commerce360 receipt email)
+        [Function("AdminConfirmDeposit")]
+        public async Task<HttpResponseData> AdminConfirmDeposit(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "dispatch/schedule/confirm-deposit")] HttpRequestData req)
+        {
+            if (!IsAdminAuthorized(req))
+            {
+                return req.CreateResponse(HttpStatusCode.Unauthorized);
+            }
+
+            AdminCancelDto? input;
+            try
+            {
+                input = await JsonSerializer.DeserializeAsync<AdminCancelDto>(req.Body, JsonOptions);
+            }
+            catch
+            {
+                return req.CreateResponse(HttpStatusCode.BadRequest);
+            }
+
+            if (input == null || string.IsNullOrWhiteSpace(input.Id))
+            {
+                return req.CreateResponse(HttpStatusCode.BadRequest);
+            }
+
+            if (!TryGetCosmosCredentials(out string endpoint, out string key, out string databaseId))
+            {
+                return req.CreateResponse(HttpStatusCode.InternalServerError);
+            }
+
+            string businessId = string.IsNullOrWhiteSpace(input.BusinessId) ? "forged-labor" : input.BusinessId.Trim();
+            var doc = await GetCosmosDocumentAsync<CosmosScheduleDocument>(
+                endpoint, key, databaseId, "leads", businessId, input.Id);
+
+            if (doc == null)
+            {
+                return req.CreateResponse(HttpStatusCode.NotFound);
+            }
+
+            doc.DepositPaid = true;
+            if (!string.Equals(doc.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                doc.Status = "confirmed";
+            }
+
+            await ReplaceCosmosDocumentAsync(endpoint, key, databaseId, "leads", businessId, doc.Id, doc);
+
+            var resp = req.CreateResponse(HttpStatusCode.OK);
+            await resp.WriteAsJsonAsync(new { confirmed = true, id = doc.Id, status = doc.Status, depositPaid = doc.DepositPaid });
+            return resp;
+        }
+
         private static bool IsAdminAuthorized(HttpRequestData req)
         {
             string expectedPin = Environment.GetEnvironmentVariable("ADMIN_SCHEDULE_PIN") ?? "4254";
@@ -540,7 +630,7 @@ namespace SmallBusinessSite.Api
             try
             {
                 string depositStr = booking.DepositCents > 0
-                    ? $"${booking.DepositCents / 100m:F2} ({booking.Status})"
+                    ? $"${booking.DepositCents / 100m:F2} ({booking.Status} — customer directed to GoDaddy / Commerce360 pay link; match with payment receipt email and confirm in /admin/schedule)"
                     : "Free Consultation ($0)";
 
                 string htmlBody = $@"

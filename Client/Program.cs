@@ -14,6 +14,7 @@ namespace SmallBusinessSite.Client
 
             // Bind all site sections from wwwroot/appsettings.json
             builder.Services.Configure<BusinessSettings>(builder.Configuration.GetSection("BusinessSettings"));
+            builder.Services.Configure<PaymentSettings>(builder.Configuration.GetSection("PaymentSettings"));
             builder.Services.Configure<ThemeSettings>(builder.Configuration.GetSection("ThemeSettings"));
             builder.Services.Configure<HomePageSettings>(builder.Configuration.GetSection("HomePageSettings"));
             builder.Services.Configure<AboutPageSettings>(builder.Configuration.GetSection("AboutPageSettings"));

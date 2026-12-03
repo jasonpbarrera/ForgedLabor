@@ -9,6 +9,8 @@
     "BREVO_SENDER_EMAIL": "info@your-client-domain.com",
     "LEAD_NOTIFICATION_EMAIL": "info@your-client-domain.com",
     "STRIPE_SECRET_KEY": "sk_test_your_stripe_secret_key",
+    "DEPOSIT_LINK_150": "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/ReservationStation",
+    "DEPOSIT_LINK_250": "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/DibsAndDollars",
     "ADMIN_SCHEDULE_PIN": "4254"
   }
 }

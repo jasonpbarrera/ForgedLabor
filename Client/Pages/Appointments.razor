@@ -1,7 +1,10 @@
 @page "/appointments"
+@using System.Text.Json
 @inject IOptions<BusinessSettings> BusinessConfig
+@inject IOptions<PaymentSettings> PaymentConfig
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Schedule Your Move Online | Forged Labor</PageTitle>
 <HeadContent>
@@ -28,42 +31,54 @@
 </section>
 
 <!-- Native Interactive Scheduler -->
-<section class="sec-white" style="padding: 4.5rem 2rem;" data-clarity-mask="true">
+<section class="sec-white scheduler-section" data-clarity-mask="true">
     <div class="container-wide" style="max-width: 1050px; margin: 0 auto;">
 
         @if (isVerifyingPayment)
         {
             <div class="booking-status-box">
                 <h3>VERIFYING YOUR DEPOSIT PAYMENT...</h3>
-                <p>Please wait a moment while we confirm your reservation with Stripe.</p>
+                <p>Please wait a moment while we confirm your reservation.</p>
             </div>
         }
         else if (bookingConfirmed)
         {
             <div class="booking-confirmed-box">
-                <span class="booking-confirmed-badge">RESERVATION LOCKED IN</span>
-                <h2>YOU'RE ON THE FORGED LABOR SCHEDULE!</h2>
-                <p>
-                    Thank you, <strong>@(confirmedName)</strong>. Your slot has been reserved on our live calendar and our dispatch team has been notified.
-                </p>
-                <div class="booking-summary-grid">
-                    <div>
-                        <span class="summary-label">DATE</span>
-                        <span class="summary-val">@confirmedDate</span>
+                <span class="booking-confirmed-badge">@(confirmedFromDepositReturn ? "DEPOSIT SUBMITTED" : "RESERVATION LOCKED IN")</span>
+                <h2>@(confirmedFromDepositReturn ? "THANK YOU — YOUR DEPOSIT HAS BEEN SUBMITTED!" : "YOU'RE ON THE FORGED LABOR SCHEDULE!")</h2>
+                @if (!string.IsNullOrWhiteSpace(confirmedName))
+                {
+                    <p>
+                        Thank you, <strong>@confirmedName</strong>. Your slot has been reserved on our live calendar and our dispatch team has been notified.
+                    </p>
+                }
+                else
+                {
+                    <p>
+                        Thank you! Your deposit submission has been received and our dispatch team will match your payment receipt with your reservation shortly.
+                    </p>
+                }
+                @if (!string.IsNullOrWhiteSpace(confirmedDate))
+                {
+                    <div class="booking-summary-grid">
+                        <div>
+                            <span class="summary-label">DATE</span>
+                            <span class="summary-val">@confirmedDate</span>
+                        </div>
+                        <div>
+                            <span class="summary-label">ARRIVAL WINDOW</span>
+                            <span class="summary-val">@confirmedSlot</span>
+                        </div>
+                        <div>
+                            <span class="summary-label">SERVICE</span>
+                            <span class="summary-val">@confirmedService</span>
+                        </div>
+                        <div>
+                            <span class="summary-label">CREW SIZE</span>
+                            <span class="summary-val">@(confirmedCrew > 0 ? $"{confirmedCrew} Movers" : "Consultation")</span>
+                        </div>
                     </div>
-                    <div>
-                        <span class="summary-label">ARRIVAL WINDOW</span>
-                        <span class="summary-val">@confirmedSlot</span>
-                    </div>
-                    <div>
-                        <span class="summary-label">SERVICE</span>
-                        <span class="summary-val">@confirmedService</span>
-                    </div>
-                    <div>
-                        <span class="summary-label">CREW SIZE</span>
-                        <span class="summary-val">@(confirmedCrew > 0 ? $"{confirmedCrew} Movers" : "Consultation")</span>
-                    </div>
-                </div>
+                }
                 @if (!string.IsNullOrEmpty(confirmedDepositNote))
                 {
                     <p style="margin-top: 1.5rem; font-size: 0.95rem; color: #383838;">
@@ -207,7 +222,7 @@
             </div>
 
             <!-- STEP 3: CUSTOMER DETAILS & DEPOSIT -->
-            <div class="scheduler-step-block" style="background: var(--brand-dark-accent); color: #ffffff; padding: 2.5rem; border: 2px solid #000000;">
+            <div class="scheduler-step-block scheduler-dark-card">
                 <div class="scheduler-step-header" style="border-bottom-color: rgba(255,255,255,0.2);">
                     <span class="step-num">STEP 3</span>
                     <h2 style="color: #ffffff;">YOUR DETAILS &amp; CONFIRMATION</h2>
@@ -281,7 +296,7 @@
                         {
                             <span>CONFIRM FREE CONSULTATION &rarr;</span>
                         }
-                        else if (stripeConfigured)
+                        else if (HasOnlineDepositCheckout)
                         {
                             <span>LOCK IN SPOT &amp; PAY $@CurrentDepositDollars DEPOSIT &rarr;</span>
                         }
@@ -291,7 +306,14 @@
                         }
                     </button>
 
-                    <p style="font-size: 0.82rem; color: #a1a1aa; text-align: center; margin-top: 0.9rem; line-height: 1.5;">
+                    @if (!IsConsultation && HasOnlineDepositCheckout)
+                    {
+                        <p style="font-size: 0.82rem; color: #d4d4d8; text-align: center; margin-top: 0.75rem; line-height: 1.45;">
+                            You will be directed to our secure GoDaddy Payments / Commerce360 checkout to submit your refundable $@CurrentDepositDollars deposit and returned here once complete.
+                        </p>
+                    }
+
+                    <p style="font-size: 0.82rem; color: #a1a1aa; text-align: center; margin-top: 0.75rem; line-height: 1.5;">
                         By reserving your move, you agree to our
                         <a href="/terms" style="color: var(--brand-accent); text-decoration: underline;">Terms of Service</a>
                         (including our 48-hour deposit refund policy) and
@@ -299,6 +321,34 @@
                     </p>
                 </form>
             </div>
+
+            @if (!string.IsNullOrWhiteSpace(Deposit150Url) || !string.IsNullOrWhiteSpace(Deposit250Url))
+            {
+                <!-- Direct Deposit Links for Phone-Booked Customers -->
+                <div class="accordion-box" style="padding: 2rem; background: #f4f4f3; border: 2px solid #000000; text-align: center;">
+                    <span class="step-num" style="display: inline-block; margin-bottom: 0.75rem;">ALREADY BOOKED BY PHONE?</span>
+                    <h3 style="font-family: var(--font-heading); font-size: 1.35rem; color: #000000; margin: 0 0 0.5rem;">
+                        PAY YOUR RESERVATION DEPOSIT DIRECTLY
+                    </h3>
+                    <p style="color: #383838; max-width: 680px; margin: 0 auto 1.35rem; font-size: 0.95rem;">
+                        Already locked in your move date with Ben or our dispatch team? Use the matching secure checkout link below to submit your deposit (100% credited toward your final invoice).
+                    </p>
+                    <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+                        @if (!string.IsNullOrWhiteSpace(Deposit150Url))
+                        {
+                            <a href="@Deposit150Url" target="_blank" rel="noopener noreferrer" class="sqsp-btn-primary">
+                                PAY $150 DEPOSIT (2&ndash;3 MOVERS) &rarr;
+                            </a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Deposit250Url))
+                        {
+                            <a href="@Deposit250Url" target="_blank" rel="noopener noreferrer" class="sqsp-btn-outline" style="color: #000000; border-color: #000000; background: var(--brand-accent);">
+                                PAY $250 DEPOSIT (4&ndash;5 MOVERS) &rarr;
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
         }
     </div>
 </section>
@@ -315,6 +365,10 @@
 </section>
 
 @code {
+    private const string PendingBookingStorageKey = "fl_pending_booking";
+    private const string FallbackDeposit150Url = "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/ReservationStation";
+    private const string FallbackDeposit250Url = "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/DibsAndDollars";
+
     private record ServiceOption(string Name, string Subtitle);
     private class PublicSlotItem
     {
@@ -328,6 +382,7 @@
     {
         public bool Configured { get; set; }
         public bool StripeConfigured { get; set; }
+        public bool PaymentLinksConfigured { get; set; }
         public List<PublicSlotItem> BookedSlots { get; set; } = new();
     }
 
@@ -336,9 +391,21 @@
         public string Status { get; set; } = "";
         public string BookingId { get; set; } = "";
         public string? CheckoutUrl { get; set; }
+        public string? PaymentProvider { get; set; }
         public decimal DepositAmount { get; set; }
         public bool StripeConfigured { get; set; }
+        public bool PaymentLinksConfigured { get; set; }
         public string? Error { get; set; }
+    }
+
+    private class PendingBookingSnapshot
+    {
+        public string Name { get; set; } = "";
+        public string Date { get; set; } = "";
+        public string TimeSlot { get; set; } = "";
+        public string ServiceType { get; set; } = "";
+        public int CrewSize { get; set; }
+        public int DepositAmount { get; set; }
     }
 
     private class VerifyResponse
@@ -392,6 +459,7 @@
 
     private bool isLoadingSchedule = true;
     private bool stripeConfigured = false;
+    private bool paymentLinksConfigured = true;
     private List<PublicSlotItem> bookedSlots = new();
 
     private bool isSubmitting = false;
@@ -400,15 +468,35 @@
     private bool isVerifyingPayment = false;
     private bool paymentCancelledNotice = false;
     private bool bookingConfirmed = false;
+    private bool confirmedFromDepositReturn = false;
     private string confirmedName = "";
     private string confirmedDate = "";
     private string confirmedSlot = "";
     private string confirmedService = "";
     private int confirmedCrew = 0;
+    private int confirmedDepositAmount = 0;
     private string confirmedDepositNote = "";
 
     private bool IsConsultation => selectedService.Contains("Consultation", StringComparison.OrdinalIgnoreCase);
     private int CurrentDepositDollars => IsConsultation ? 0 : (crewSize >= 4 ? 250 : 150);
+
+    private string Deposit150Url => string.IsNullOrWhiteSpace(PaymentConfig.Value.Deposit150Url)
+        ? FallbackDeposit150Url
+        : PaymentConfig.Value.Deposit150Url.Trim();
+
+    private string Deposit250Url => string.IsNullOrWhiteSpace(PaymentConfig.Value.Deposit250Url)
+        ? FallbackDeposit250Url
+        : PaymentConfig.Value.Deposit250Url.Trim();
+
+    private string? GetConfiguredDepositLink(int depositDollars) => depositDollars switch
+    {
+        >= 250 => Deposit250Url,
+        > 0 => Deposit150Url,
+        _ => null
+    };
+
+    private bool HasOnlineDepositCheckout =>
+        stripeConfigured || paymentLinksConfigured || !string.IsNullOrWhiteSpace(GetConfiguredDepositLink(CurrentDepositDollars));
 
     private int DaysInMonth => DateTime.DaysInMonth(currentMonth.Year, currentMonth.Month);
     private int FirstDayOffset => (int)currentMonth.DayOfWeek;
@@ -419,13 +507,25 @@
         var uri = Nav.ToAbsoluteUri(Nav.Uri);
         var query = ParseQueryString(uri.Query);
 
+        if ((query.TryGetValue("deposit", out var depositState) &&
+             (string.Equals(depositState, "submitted", StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(depositState, "paid", StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(depositState, "success", StringComparison.OrdinalIgnoreCase))) ||
+            (query.TryGetValue("payment", out var paymentSubmitted) &&
+             string.Equals(paymentSubmitted, "submitted", StringComparison.OrdinalIgnoreCase)))
+        {
+            await HandleDepositReturnAsync();
+            await LoadPublicScheduleAsync();
+            return;
+        }
+
         if (query.TryGetValue("payment", out var paymentState))
         {
-            if (paymentState == "cancelled")
+            if (string.Equals(paymentState, "cancelled", StringComparison.OrdinalIgnoreCase))
             {
                 paymentCancelledNotice = true;
             }
-            else if (paymentState == "success" &&
+            else if (string.Equals(paymentState, "success", StringComparison.OrdinalIgnoreCase) &&
                      query.TryGetValue("bookingId", out var bId) &&
                      query.TryGetValue("session_id", out var sId))
             {
@@ -439,6 +539,39 @@
         await LoadPublicScheduleAsync();
     }
 
+    private async Task HandleDepositReturnAsync()
+    {
+        bookingConfirmed = true;
+        confirmedFromDepositReturn = true;
+
+        try
+        {
+            var raw = await JS.InvokeAsync<string?>("sessionStorage.getItem", PendingBookingStorageKey);
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                var snapshot = JsonSerializer.Deserialize<PendingBookingSnapshot>(raw);
+                if (snapshot != null)
+                {
+                    confirmedName = snapshot.Name;
+                    confirmedDate = snapshot.Date;
+                    confirmedSlot = snapshot.TimeSlot;
+                    confirmedService = snapshot.ServiceType;
+                    confirmedCrew = snapshot.CrewSize;
+                    confirmedDepositAmount = snapshot.DepositAmount;
+                }
+                await JS.InvokeVoidAsync("sessionStorage.removeItem", PendingBookingStorageKey);
+            }
+        }
+        catch
+        {
+            // Ignore sessionStorage restrictions; still display deposit confirmation
+        }
+
+        confirmedDepositNote = confirmedDepositAmount > 0
+            ? $"Your ${confirmedDepositAmount} booking deposit has been submitted and is credited 100% toward your final move invoice. You will receive a payment receipt by email, and our dispatch team will confirm your crew shortly. Questions? Call {BusinessConfig.Value.PhoneNumber}."
+            : $"100% of your booking deposit is credited toward your final move invoice. You will receive a payment receipt by email, and our dispatch team will confirm your crew shortly. Questions? Call {BusinessConfig.Value.PhoneNumber}.";
+    }
+
     private async Task LoadPublicScheduleAsync()
     {
         isLoadingSchedule = true;
@@ -449,6 +582,7 @@
             {
                 bookedSlots = resp.BookedSlots ?? new();
                 stripeConfigured = resp.StripeConfigured;
+                paymentLinksConfigured = resp.PaymentLinksConfigured || !string.IsNullOrWhiteSpace(Deposit150Url);
             }
         }
         catch
@@ -483,7 +617,7 @@
                     confirmedSlot = data.TimeSlot;
                     confirmedService = data.ServiceType;
                     confirmedCrew = data.CrewSize;
-                    confirmedDepositNote = "Your deposit payment has been verified via Stripe and applied toward your final move invoice.";
+                    confirmedDepositNote = "Your deposit payment has been verified and applied toward your final move invoice.";
                     return;
                 }
             }
@@ -614,18 +748,44 @@
             }
 
             var result = await response.Content.ReadFromJsonAsync<BookingResponse>();
-            if (result != null && result.Status == "checkout_required" && !string.IsNullOrWhiteSpace(result.CheckoutUrl))
+            string? checkoutUrl = result?.CheckoutUrl;
+            if (!IsConsultation && string.IsNullOrWhiteSpace(checkoutUrl))
             {
-                Nav.NavigateTo(result.CheckoutUrl, forceLoad: true);
+                checkoutUrl = GetConfiguredDepositLink(CurrentDepositDollars);
+            }
+
+            if (!IsConsultation && !string.IsNullOrWhiteSpace(checkoutUrl))
+            {
+                try
+                {
+                    var snapshot = new PendingBookingSnapshot
+                    {
+                        Name = name,
+                        Date = DateTime.Parse(selectedDate).ToString("dddd, MMM d, yyyy"),
+                        TimeSlot = selectedTimeSlot,
+                        ServiceType = selectedService,
+                        CrewSize = crewSize,
+                        DepositAmount = CurrentDepositDollars
+                    };
+                    await JS.InvokeVoidAsync("sessionStorage.setItem", PendingBookingStorageKey, JsonSerializer.Serialize(snapshot));
+                }
+                catch
+                {
+                    // Do not block checkout redirect if sessionStorage is unavailable
+                }
+
+                Nav.NavigateTo(checkoutUrl, forceLoad: true);
                 return;
             }
 
             bookingConfirmed = true;
+            confirmedFromDepositReturn = false;
             confirmedName = name;
             confirmedDate = DateTime.Parse(selectedDate).ToString("dddd, MMM d, yyyy");
             confirmedSlot = selectedTimeSlot;
             confirmedService = selectedService;
             confirmedCrew = IsConsultation ? 0 : crewSize;
+            confirmedDepositAmount = CurrentDepositDollars;
             confirmedDepositNote = IsConsultation
                 ? "No deposit required for a free 30-minute consultation."
                 : $"Your ${CurrentDepositDollars} deposit reservation has been logged. Our dispatch team will reach out shortly to finalize payment and confirm your crew.";
@@ -643,9 +803,21 @@
     private async Task ResetBooking()
     {
         bookingConfirmed = false;
+        confirmedFromDepositReturn = false;
+        confirmedName = "";
+        confirmedDate = "";
+        confirmedSlot = "";
+        confirmedService = "";
+        confirmedCrew = 0;
+        confirmedDepositAmount = 0;
+        confirmedDepositNote = "";
         paymentCancelledNotice = false;
         selectedDate = "";
         selectedTimeSlot = "";
+        if (!string.IsNullOrEmpty(Nav.ToAbsoluteUri(Nav.Uri).Query))
+        {
+            Nav.NavigateTo("/appointments", replace: true);
+        }
         await LoadPublicScheduleAsync();
     }
 

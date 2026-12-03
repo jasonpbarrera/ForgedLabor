@@ -21,6 +21,12 @@ namespace SmallBusinessSite.Client.Models
         public string LogoUrl { get; set; } = "images/logo.jpg";
     }
 
+    public class PaymentSettings
+    {
+        public string Deposit150Url { get; set; } = string.Empty;
+        public string Deposit250Url { get; set; } = string.Empty;
+    }
+
     public class ThemeSettings
     {
         public string PrimaryColor { get; set; } = "#1e3a5f";

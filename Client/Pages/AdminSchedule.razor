@@ -152,6 +152,12 @@
                                     <span style="font-size: 0.8rem; font-weight: 700; color: #383838; text-transform: uppercase;">
                                         [@item.Status]
                                     </span>
+                                    @if (item.DepositCents > 0)
+                                    {
+                                        <span style="background: @(item.DepositPaid ? "#14532d" : "#fef3c7"); color: @(item.DepositPaid ? "#ffffff" : "#92400e"); border: 1px solid @(item.DepositPaid ? "#14532d" : "#f59e0b"); font-size: 0.75rem; font-weight: 800; padding: 0.15rem 0.5rem; text-transform: uppercase;">
+                                            $@((item.DepositCents / 100m).ToString("0")) @(item.DepositPaid ? "DEPOSIT PAID" : "DEPOSIT PENDING")
+                                        </span>
+                                    }
                                 </div>
                                 <div style="font-weight: 700; color: #000000; font-size: 1.05rem;">
                                     @item.Name — @item.ServiceType @(item.CrewSize > 0 ? $"({item.CrewSize} Movers)" : "")
@@ -168,7 +174,16 @@
                                     <div style="font-size: 0.85rem; color: #52525b; margin-top: 0.2rem;">Notes: @item.Notes</div>
                                 }
                             </div>
-                            <div>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                @if (item.DepositCents > 0 && !item.DepositPaid)
+                                {
+                                    <button type="button"
+                                            class="sqsp-btn-outline"
+                                            style="color: #14532d; border-color: #14532d; padding: 0.5rem 1rem; font-size: 0.8rem;"
+                                            @onclick="() => ConfirmDepositAsync(item.Id)">
+                                        MARK DEPOSIT PAID
+                                    </button>
+                                }
                                 <button type="button"
                                         class="sqsp-btn-outline"
                                         style="color: #991b1b; border-color: #991b1b; padding: 0.5rem 1rem; font-size: 0.8rem;"
@@ -199,6 +214,8 @@
         public string DestinationAddress { get; set; } = "";
         public string Notes { get; set; } = "";
         public string Source { get; set; } = "";
+        public int DepositCents { get; set; }
+        public bool DepositPaid { get; set; }
         public string Status { get; set; } = "";
     }
 
@@ -323,6 +340,31 @@
         else
         {
             actionError = "Failed to release slot.";
+        }
+    }
+
+    private async Task ConfirmDepositAsync(string id)
+    {
+        actionMessage = null;
+        actionError = null;
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/dispatch/schedule/confirm-deposit");
+        req.Headers.Add("X-Admin-Pin", pinInput);
+        req.Content = JsonContent.Create(new
+        {
+            businessId = "forged-labor",
+            id
+        });
+
+        var resp = await Http.SendAsync(req);
+        if (resp.IsSuccessStatusCode)
+        {
+            actionMessage = "Deposit marked as paid and reservation status updated to confirmed.";
+            await LoadAdminScheduleAsync();
+        }
+        else
+        {
+            actionError = "Failed to confirm deposit status.";
         }
     }
 }
