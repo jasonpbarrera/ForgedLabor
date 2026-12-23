@@ -309,7 +309,18 @@
                     @if (!IsConsultation && HasOnlineDepositCheckout)
                     {
                         <p style="font-size: 0.82rem; color: #d4d4d8; text-align: center; margin-top: 0.75rem; line-height: 1.45;">
-                            You will be directed to our secure GoDaddy Payments / Commerce360 checkout to submit your refundable $@CurrentDepositDollars deposit and returned here once complete.
+                            @if (string.Equals(activePaymentProvider, "stripe", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <text>You will be directed to our secure Stripe Checkout to submit your refundable $@CurrentDepositDollars deposit. Your reservation confirms automatically upon payment.</text>
+                            }
+                            else if (string.Equals(activePaymentProvider, "commerce360", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <text>You will be directed to our secure Commerce360 checkout to submit your refundable $@CurrentDepositDollars deposit. Your reservation confirms automatically upon payment.</text>
+                            }
+                            else
+                            {
+                                <text>You will be directed to our secure GoDaddy Payments / Commerce360 checkout to submit your refundable $@CurrentDepositDollars deposit and returned here once complete.</text>
+                            }
                         </p>
                     }
 
@@ -381,6 +392,9 @@
     private class ScheduleResponse
     {
         public bool Configured { get; set; }
+        public string? ActivePaymentProvider { get; set; }
+        public bool PaymentConfigured { get; set; }
+        public bool SupportsAutomatedVerification { get; set; }
         public bool StripeConfigured { get; set; }
         public bool PaymentLinksConfigured { get; set; }
         public List<PublicSlotItem> BookedSlots { get; set; } = new();
@@ -392,6 +406,7 @@
         public string BookingId { get; set; } = "";
         public string? CheckoutUrl { get; set; }
         public string? PaymentProvider { get; set; }
+        public bool SupportsAutomatedVerification { get; set; }
         public decimal DepositAmount { get; set; }
         public bool StripeConfigured { get; set; }
         public bool PaymentLinksConfigured { get; set; }
@@ -411,6 +426,7 @@
     private class VerifyResponse
     {
         public bool Verified { get; set; }
+        public string? Provider { get; set; }
         public string Status { get; set; } = "";
         public string Date { get; set; } = "";
         public string TimeSlot { get; set; } = "";
@@ -458,6 +474,7 @@
     private string botHoneypot = "";
 
     private bool isLoadingSchedule = true;
+    private string activePaymentProvider = "godaddy_paylinks";
     private bool stripeConfigured = false;
     private bool paymentLinksConfigured = true;
     private List<PublicSlotItem> bookedSlots = new();
@@ -529,8 +546,12 @@
                      query.TryGetValue("bookingId", out var bId) &&
                      query.TryGetValue("session_id", out var sId))
             {
+                string provider = query.TryGetValue("provider", out var pName) && !string.IsNullOrWhiteSpace(pName)
+                    ? pName
+                    : "stripe";
+
                 isVerifyingPayment = true;
-                await VerifyStripeReturnAsync(bId, sId);
+                await VerifyPaymentReturnAsync(bId, sId, provider);
                 isVerifyingPayment = false;
                 return;
             }
@@ -583,6 +604,9 @@
                 bookedSlots = resp.BookedSlots ?? new();
                 stripeConfigured = resp.StripeConfigured;
                 paymentLinksConfigured = resp.PaymentLinksConfigured || !string.IsNullOrWhiteSpace(Deposit150Url);
+                activePaymentProvider = !string.IsNullOrWhiteSpace(resp.ActivePaymentProvider)
+                    ? resp.ActivePaymentProvider
+                    : (resp.StripeConfigured ? "stripe" : "godaddy_paylinks");
             }
         }
         catch
@@ -596,7 +620,7 @@
         }
     }
 
-    private async Task VerifyStripeReturnAsync(string bookingId, string sessionId)
+    private async Task VerifyPaymentReturnAsync(string bookingId, string sessionId, string provider)
     {
         try
         {
@@ -604,7 +628,8 @@
             {
                 businessId = "forged-labor",
                 bookingId,
-                sessionId
+                sessionId,
+                provider
             });
             if (resp.IsSuccessStatusCode)
             {
@@ -612,12 +637,18 @@
                 if (data?.Verified == true)
                 {
                     bookingConfirmed = true;
+                    confirmedFromDepositReturn = false;
                     confirmedName = "Valued Customer";
                     confirmedDate = data.Date;
                     confirmedSlot = data.TimeSlot;
                     confirmedService = data.ServiceType;
                     confirmedCrew = data.CrewSize;
-                    confirmedDepositNote = "Your deposit payment has been verified and applied toward your final move invoice.";
+                    string providerLabel = string.Equals(data.Provider, "stripe", StringComparison.OrdinalIgnoreCase)
+                        ? "Stripe"
+                        : string.Equals(data.Provider, "commerce360", StringComparison.OrdinalIgnoreCase)
+                            ? "Commerce360"
+                            : "our payment processor";
+                    confirmedDepositNote = $"Your deposit payment has been verified via {providerLabel} and credited 100% toward your final move invoice.";
                     return;
                 }
             }

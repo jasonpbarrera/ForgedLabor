@@ -9,14 +9,12 @@ using System.Text.Json.Serialization;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
+using SmallBusinessSite.Api.Payments;
 
 namespace SmallBusinessSite.Api
 {
     public class ScheduleFunction
     {
-        private const string DefaultDeposit150Url = "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/ReservationStation";
-        private const string DefaultDeposit250Url = "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/DibsAndDollars";
-
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             PropertyNameCaseInsensitive = true,
@@ -24,23 +22,17 @@ namespace SmallBusinessSite.Api
         };
 
         private readonly HttpClient _httpClient;
+        private readonly IPaymentProviderFactory _paymentProviderFactory;
         private readonly ILogger<ScheduleFunction> _logger;
 
-        public ScheduleFunction(IHttpClientFactory httpClientFactory, ILogger<ScheduleFunction> logger)
+        public ScheduleFunction(
+            IHttpClientFactory httpClientFactory,
+            IPaymentProviderFactory paymentProviderFactory,
+            ILogger<ScheduleFunction> logger)
         {
             _httpClient = httpClientFactory.CreateClient();
+            _paymentProviderFactory = paymentProviderFactory;
             _logger = logger;
-        }
-
-        private static string? GetDepositPaymentLink(int depositCents)
-        {
-            if (depositCents <= 0) return null;
-
-            string? url = depositCents >= 25000
-                ? Environment.GetEnvironmentVariable("DEPOSIT_LINK_250") ?? DefaultDeposit250Url
-                : Environment.GetEnvironmentVariable("DEPOSIT_LINK_150") ?? DefaultDeposit150Url;
-
-            return string.IsNullOrWhiteSpace(url) ? null : url.Trim();
         }
 
         // 1. Public Availability Endpoint (No PII returned)
@@ -49,8 +41,14 @@ namespace SmallBusinessSite.Api
             [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "schedule")] HttpRequestData req)
         {
             string businessId = GetQueryParam(req.Url, "businessId") ?? "forged-labor";
-            bool paymentLinksConfigured = !string.IsNullOrWhiteSpace(GetDepositPaymentLink(15000)) &&
-                                          !string.IsNullOrWhiteSpace(GetDepositPaymentLink(25000));
+            var activeProvider = _paymentProviderFactory.GetActiveProvider();
+            var stripeProvider = _paymentProviderFactory.GetProviderByName(PaymentProviderNames.Stripe);
+            var goDaddyProvider = _paymentProviderFactory.GetProviderByName(PaymentProviderNames.GoDaddyPayLinks);
+
+            string activeProviderName = activeProvider?.ProviderName ?? PaymentProviderNames.None;
+            bool stripeConfigured = stripeProvider?.IsConfigured == true;
+            bool paymentLinksConfigured = goDaddyProvider?.IsConfigured == true;
+            bool supportsAutomatedVerification = activeProvider?.SupportsAutomatedVerification == true;
 
             if (!TryGetCosmosCredentials(out string endpoint, out string key, out string databaseId))
             {
@@ -58,7 +56,10 @@ namespace SmallBusinessSite.Api
                 await fallbackResp.WriteAsJsonAsync(new
                 {
                     configured = false,
-                    stripeConfigured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY")),
+                    activePaymentProvider = activeProviderName,
+                    paymentConfigured = activeProvider != null,
+                    supportsAutomatedVerification,
+                    stripeConfigured,
                     paymentLinksConfigured,
                     bookedSlots = Array.Empty<PublicSlotDto>()
                 });
@@ -81,7 +82,10 @@ namespace SmallBusinessSite.Api
             await resp.WriteAsJsonAsync(new
             {
                 configured = true,
-                stripeConfigured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY")),
+                activePaymentProvider = activeProviderName,
+                paymentConfigured = activeProvider != null,
+                supportsAutomatedVerification,
+                stripeConfigured,
                 paymentLinksConfigured,
                 bookedSlots = activeSlots
             });
@@ -193,72 +197,84 @@ namespace SmallBusinessSite.Api
                 return req.CreateResponse(HttpStatusCode.BadGateway);
             }
 
-            // Send instant Brevo notification (env vars or Cosmos clients container fallback)
-            await TrySendBookingNotificationAsync(bookingDoc, endpoint, key, databaseId);
+            // If deposit required, delegate checkout creation to the active DI payment provider
+            // (Stripe today -> Commerce360 when upgraded -> GoDaddy Pay Links fallback)
+            var activeProvider = _paymentProviderFactory.GetActiveProvider();
+            var stripeProvider = _paymentProviderFactory.GetProviderByName(PaymentProviderNames.Stripe);
+            var goDaddyProvider = _paymentProviderFactory.GetProviderByName(PaymentProviderNames.GoDaddyPayLinks);
 
-            // If deposit required: use Stripe Checkout if configured, otherwise redirect to Forged Labor's GoDaddy Pay Link
-            string? stripeSecretKey = Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY");
-            if (depositCents > 0 && !string.IsNullOrWhiteSpace(stripeSecretKey))
+            if (depositCents > 0 && activeProvider != null)
             {
                 string returnBase = string.IsNullOrWhiteSpace(input.ReturnUrlBase)
                     ? "https://forgedlabor.com/appointments"
                     : input.ReturnUrlBase.TrimEnd('/');
 
-                var (checkoutOk, checkoutUrl, sessionId) = await CreateStripeCheckoutSessionAsync(
-                    stripeSecretKey,
-                    bookingDoc,
-                    returnBase);
-
-                if (checkoutOk && !string.IsNullOrWhiteSpace(checkoutUrl))
+                var checkoutResult = await activeProvider.CreateDepositCheckoutAsync(new DepositCheckoutRequest
                 {
-                    bookingDoc.StripeSessionId = sessionId;
+                    BookingId = bookingDoc.Id,
+                    BusinessId = bookingDoc.BusinessId,
+                    ServiceType = bookingDoc.ServiceType,
+                    CrewSize = bookingDoc.CrewSize,
+                    Date = bookingDoc.Date,
+                    TimeSlot = bookingDoc.TimeSlot,
+                    CustomerName = bookingDoc.Name,
+                    CustomerEmail = bookingDoc.Email,
+                    DepositCents = bookingDoc.DepositCents,
+                    ReturnUrlBase = returnBase
+                });
+
+                if (checkoutResult.Success && !string.IsNullOrWhiteSpace(checkoutResult.CheckoutUrl))
+                {
+                    bookingDoc.PaymentProvider = checkoutResult.ProviderName;
+                    bookingDoc.PaymentSessionId = checkoutResult.SessionId;
+                    if (string.Equals(checkoutResult.ProviderName, PaymentProviderNames.Stripe, StringComparison.OrdinalIgnoreCase))
+                    {
+                        bookingDoc.StripeSessionId = checkoutResult.SessionId;
+                    }
+
                     await ReplaceCosmosDocumentAsync(endpoint, key, databaseId, "leads", businessId, bookingDoc.Id, bookingDoc);
+
+                    // Send instant Brevo notification with resolved payment provider details
+                    await TrySendBookingNotificationAsync(bookingDoc, endpoint, key, databaseId);
 
                     var checkoutResp = req.CreateResponse(HttpStatusCode.Created);
                     await checkoutResp.WriteAsJsonAsync(new
                     {
                         status = "checkout_required",
                         bookingId = bookingDoc.Id,
-                        checkoutUrl,
-                        paymentProvider = "stripe",
+                        checkoutUrl = checkoutResult.CheckoutUrl,
+                        paymentProvider = checkoutResult.ProviderName,
+                        supportsAutomatedVerification = checkoutResult.SupportsAutomatedVerification,
                         depositAmount = depositDollars,
-                        stripeConfigured = true,
-                        paymentLinksConfigured = true
+                        stripeConfigured = stripeProvider?.IsConfigured == true,
+                        paymentLinksConfigured = goDaddyProvider?.IsConfigured == true
                     });
                     return checkoutResp;
                 }
+
+                _logger.LogWarning(
+                    "Active payment provider '{Provider}' failed to create checkout for booking {BookingId}: {Error}",
+                    activeProvider.ProviderName, bookingDoc.Id, checkoutResult.ErrorMessage);
             }
 
-            string? depositPaymentLink = GetDepositPaymentLink(depositCents);
-            if (depositCents > 0 && !string.IsNullOrWhiteSpace(depositPaymentLink))
-            {
-                var payLinkResp = req.CreateResponse(HttpStatusCode.Created);
-                await payLinkResp.WriteAsJsonAsync(new
-                {
-                    status = "checkout_required",
-                    bookingId = bookingDoc.Id,
-                    checkoutUrl = depositPaymentLink,
-                    paymentProvider = "godaddy",
-                    depositAmount = depositDollars,
-                    stripeConfigured = false,
-                    paymentLinksConfigured = true
-                });
-                return payLinkResp;
-            }
+            // Send instant Brevo notification (env vars or Cosmos clients container fallback)
+            await TrySendBookingNotificationAsync(bookingDoc, endpoint, key, databaseId);
 
             var okResp = req.CreateResponse(HttpStatusCode.Created);
             await okResp.WriteAsJsonAsync(new
             {
                 status = bookingDoc.Status,
                 bookingId = bookingDoc.Id,
+                paymentProvider = bookingDoc.PaymentProvider,
+                supportsAutomatedVerification = false,
                 depositAmount = depositDollars,
-                stripeConfigured = !string.IsNullOrWhiteSpace(stripeSecretKey),
-                paymentLinksConfigured = !string.IsNullOrWhiteSpace(GetDepositPaymentLink(15000))
+                stripeConfigured = stripeProvider?.IsConfigured == true,
+                paymentLinksConfigured = goDaddyProvider?.IsConfigured == true
             });
             return okResp;
         }
 
-        // 3. Verify Stripe Checkout Session on Return
+        // 3. Verify Checkout Session on Return (provider-agnostic via IPaymentProviderFactory)
         [Function("VerifyBookingPayment")]
         public async Task<HttpResponseData> VerifyBookingPayment(
             [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "bookings/verify")] HttpRequestData req)
@@ -278,38 +294,12 @@ namespace SmallBusinessSite.Api
                 return req.CreateResponse(HttpStatusCode.BadRequest);
             }
 
-            string? stripeSecretKey = Environment.GetEnvironmentVariable("STRIPE_SECRET_KEY");
-            if (string.IsNullOrWhiteSpace(stripeSecretKey) ||
-                !TryGetCosmosCredentials(out string endpoint, out string key, out string databaseId))
+            if (!TryGetCosmosCredentials(out string endpoint, out string key, out string databaseId))
             {
                 return req.CreateResponse(HttpStatusCode.InternalServerError);
             }
 
             string businessId = string.IsNullOrWhiteSpace(input.BusinessId) ? "forged-labor" : input.BusinessId.Trim();
-
-            using var stripeReq = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"https://api.stripe.com/v1/checkout/sessions/{Uri.EscapeDataString(input.SessionId)}");
-            stripeReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", stripeSecretKey);
-
-            var stripeResp = await _httpClient.SendAsync(stripeReq);
-            if (!stripeResp.IsSuccessStatusCode)
-            {
-                return req.CreateResponse(HttpStatusCode.BadRequest);
-            }
-
-            using var stripeJson = await JsonDocument.ParseAsync(await stripeResp.Content.ReadAsStreamAsync());
-            string paymentStatus = stripeJson.RootElement.TryGetProperty("payment_status", out var ps)
-                ? ps.GetString() ?? ""
-                : "";
-
-            if (!string.Equals(paymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
-            {
-                var unpaidResp = req.CreateResponse(HttpStatusCode.OK);
-                await unpaidResp.WriteAsJsonAsync(new { verified = false, paymentStatus });
-                return unpaidResp;
-            }
-
             var doc = await GetCosmosDocumentAsync<CosmosScheduleDocument>(
                 endpoint, key, databaseId, "leads", businessId, input.BookingId);
 
@@ -318,9 +308,47 @@ namespace SmallBusinessSite.Api
                 return req.CreateResponse(HttpStatusCode.NotFound);
             }
 
+            string providerName = !string.IsNullOrWhiteSpace(input.Provider)
+                ? input.Provider.Trim()
+                : (!string.IsNullOrWhiteSpace(doc.PaymentProvider) ? doc.PaymentProvider : PaymentProviderNames.Stripe);
+
+            var provider = _paymentProviderFactory.GetProviderByName(providerName);
+            if (provider == null || !provider.IsConfigured || !provider.SupportsAutomatedVerification)
+            {
+                return req.CreateResponse(HttpStatusCode.BadRequest);
+            }
+
+            var verification = await provider.VerifyCheckoutAsync(new PaymentVerificationRequest
+            {
+                BookingId = input.BookingId,
+                SessionId = input.SessionId
+            });
+
+            if (string.Equals(verification.PaymentStatus, "error", StringComparison.OrdinalIgnoreCase))
+            {
+                return req.CreateResponse(HttpStatusCode.BadRequest);
+            }
+
+            if (!verification.Verified)
+            {
+                var unpaidResp = req.CreateResponse(HttpStatusCode.OK);
+                await unpaidResp.WriteAsJsonAsync(new
+                {
+                    verified = false,
+                    provider = provider.ProviderName,
+                    paymentStatus = verification.PaymentStatus
+                });
+                return unpaidResp;
+            }
+
             doc.DepositPaid = true;
             doc.Status = "confirmed";
-            doc.StripeSessionId = input.SessionId;
+            doc.PaymentProvider = provider.ProviderName;
+            doc.PaymentSessionId = input.SessionId;
+            if (string.Equals(provider.ProviderName, PaymentProviderNames.Stripe, StringComparison.OrdinalIgnoreCase))
+            {
+                doc.StripeSessionId = input.SessionId;
+            }
 
             await ReplaceCosmosDocumentAsync(endpoint, key, databaseId, "leads", businessId, doc.Id, doc);
 
@@ -328,6 +356,7 @@ namespace SmallBusinessSite.Api
             await okResp.WriteAsJsonAsync(new
             {
                 verified = true,
+                provider = provider.ProviderName,
                 status = doc.Status,
                 date = doc.Date,
                 timeSlot = doc.TimeSlot,
@@ -335,6 +364,85 @@ namespace SmallBusinessSite.Api
                 serviceType = doc.ServiceType
             });
             return okResp;
+        }
+
+        // 3b. Stripe Webhook Handler (confirms deposits even if the customer closes their tab before redirect)
+        [Function("StripeWebhook")]
+        public async Task<HttpResponseData> StripeWebhook(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "payments/stripe/webhook")] HttpRequestData req)
+        {
+            string? webhookSecret = Environment.GetEnvironmentVariable("STRIPE_WEBHOOK_SECRET")?.Trim();
+            if (string.IsNullOrWhiteSpace(webhookSecret))
+            {
+                _logger.LogWarning("Stripe webhook received but STRIPE_WEBHOOK_SECRET is not configured.");
+                return req.CreateResponse(HttpStatusCode.ServiceUnavailable);
+            }
+
+            string rawPayload;
+            using (var reader = new StreamReader(req.Body, Encoding.UTF8))
+            {
+                rawPayload = await reader.ReadToEndAsync();
+            }
+
+            string? signatureHeader = req.Headers.TryGetValues("Stripe-Signature", out var sigValues)
+                ? sigValues.FirstOrDefault()
+                : null;
+
+            if (!StripePaymentProvider.VerifyWebhookSignature(rawPayload, signatureHeader, webhookSecret))
+            {
+                _logger.LogWarning("Invalid Stripe webhook signature.");
+                return req.CreateResponse(HttpStatusCode.BadRequest);
+            }
+
+            using var json = JsonDocument.Parse(rawPayload);
+            string eventType = json.RootElement.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
+
+            if (string.Equals(eventType, "checkout.session.completed", StringComparison.Ordinal))
+            {
+                if (json.RootElement.TryGetProperty("data", out var data) &&
+                    data.TryGetProperty("object", out var sessionObj))
+                {
+                    string paymentStatus = sessionObj.TryGetProperty("payment_status", out var ps)
+                        ? ps.GetString() ?? ""
+                        : "";
+                    string? sessionId = sessionObj.TryGetProperty("id", out var sid)
+                        ? sid.GetString()
+                        : null;
+
+                    string? bookingId = null;
+                    string businessId = "forged-labor";
+                    if (sessionObj.TryGetProperty("metadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object)
+                    {
+                        if (metadata.TryGetProperty("bookingId", out var bId))
+                            bookingId = bId.GetString();
+                        if (metadata.TryGetProperty("businessId", out var bizId) && !string.IsNullOrWhiteSpace(bizId.GetString()))
+                            businessId = bizId.GetString()!;
+                    }
+
+                    if (string.Equals(paymentStatus, "paid", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(bookingId) &&
+                        TryGetCosmosCredentials(out string endpoint, out string key, out string databaseId))
+                    {
+                        var doc = await GetCosmosDocumentAsync<CosmosScheduleDocument>(
+                            endpoint, key, databaseId, "leads", businessId, bookingId);
+                        if (doc != null && !doc.DepositPaid)
+                        {
+                            doc.DepositPaid = true;
+                            if (!string.Equals(doc.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+                            {
+                                doc.Status = "confirmed";
+                            }
+                            doc.PaymentProvider = PaymentProviderNames.Stripe;
+                            doc.PaymentSessionId = sessionId;
+                            doc.StripeSessionId = sessionId;
+                            await ReplaceCosmosDocumentAsync(endpoint, key, databaseId, "leads", businessId, doc.Id, doc);
+                            _logger.LogInformation("Confirmed deposit via Stripe webhook for booking {BookingId}.", bookingId);
+                        }
+                    }
+                }
+            }
+
+            return req.CreateResponse(HttpStatusCode.OK);
         }
 
         // 4. Admin: List All Bookings & Manual Blocks
@@ -550,50 +658,6 @@ namespace SmallBusinessSite.Api
             return null;
         }
 
-        private async Task<(bool Ok, string? Url, string? SessionId)> CreateStripeCheckoutSessionAsync(
-            string stripeSecretKey,
-            CosmosScheduleDocument booking,
-            string returnBase)
-        {
-            string separator = returnBase.Contains('?') ? "&" : "?";
-            string successUrl = $"{returnBase}{separator}payment=success&bookingId={Uri.EscapeDataString(booking.Id)}&session_id={{CHECKOUT_SESSION_ID}}";
-            string cancelUrl = $"{returnBase}{separator}payment=cancelled&bookingId={Uri.EscapeDataString(booking.Id)}";
-
-            var formFields = new Dictionary<string, string>
-            {
-                ["mode"] = "payment",
-                ["success_url"] = successUrl,
-                ["cancel_url"] = cancelUrl,
-                ["customer_email"] = booking.Email,
-                ["line_items[0][price_data][currency]"] = "usd",
-                ["line_items[0][price_data][unit_amount]"] = booking.DepositCents.ToString(CultureInfo.InvariantCulture),
-                ["line_items[0][price_data][product_data][name]"] = $"Forged Labor Move Deposit ({booking.CrewSize} Movers)",
-                ["line_items[0][price_data][product_data][description]"] = $"{booking.ServiceType} on {booking.Date} ({booking.TimeSlot}) — Applied toward final invoice.",
-                ["line_items[0][quantity]"] = "1",
-                ["metadata[bookingId]"] = booking.Id,
-                ["metadata[businessId]"] = booking.BusinessId,
-                ["metadata[date]"] = booking.Date,
-                ["metadata[timeSlot]"] = booking.TimeSlot
-            };
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.stripe.com/v1/checkout/sessions");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", stripeSecretKey);
-            request.Content = new FormUrlEncodedContent(formFields);
-
-            var response = await _httpClient.SendAsync(request);
-            if (!response.IsSuccessStatusCode)
-            {
-                string err = await response.Content.ReadAsStringAsync();
-                _logger.LogError("Stripe checkout session creation failed ({Status}): {Error}", response.StatusCode, err);
-                return (false, null, null);
-            }
-
-            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
-            string? url = doc.RootElement.TryGetProperty("url", out var u) ? u.GetString() : null;
-            string? id = doc.RootElement.TryGetProperty("id", out var sid) ? sid.GetString() : null;
-            return (!string.IsNullOrWhiteSpace(url), url, id);
-        }
-
         private async Task TrySendBookingNotificationAsync(
             CosmosScheduleDocument booking,
             string cosmosEndpoint,
@@ -629,9 +693,13 @@ namespace SmallBusinessSite.Api
 
             try
             {
-                string depositStr = booking.DepositCents > 0
-                    ? $"${booking.DepositCents / 100m:F2} ({booking.Status} — customer directed to GoDaddy / Commerce360 pay link; match with payment receipt email and confirm in /admin/schedule)"
-                    : "Free Consultation ($0)";
+                string depositStr = booking.DepositCents <= 0
+                    ? "Free Consultation ($0)"
+                    : string.Equals(booking.PaymentProvider, PaymentProviderNames.Stripe, StringComparison.OrdinalIgnoreCase)
+                        ? $"${booking.DepositCents / 100m:F2} ({booking.Status} — customer redirected to Stripe Checkout; status updates automatically once paid)"
+                        : string.Equals(booking.PaymentProvider, PaymentProviderNames.GoDaddyPayLinks, StringComparison.OrdinalIgnoreCase)
+                            ? $"${booking.DepositCents / 100m:F2} ({booking.Status} — customer directed to GoDaddy / Commerce360 pay link; match with payment receipt email and confirm in /admin/schedule)"
+                            : $"${booking.DepositCents / 100m:F2} ({booking.Status})";
 
                 string htmlBody = $@"
                     <h2>New Online Schedule Booking — Forged Labor</h2>
@@ -843,6 +911,7 @@ namespace SmallBusinessSite.Api
         public string BusinessId { get; set; } = "forged-labor";
         public string BookingId { get; set; } = string.Empty;
         public string SessionId { get; set; } = string.Empty;
+        public string? Provider { get; set; }
     }
 
     public class AdminBlockDto
@@ -917,6 +986,12 @@ namespace SmallBusinessSite.Api
 
         [JsonPropertyName("depositPaid")]
         public bool DepositPaid { get; set; }
+
+        [JsonPropertyName("paymentProvider")]
+        public string? PaymentProvider { get; set; }
+
+        [JsonPropertyName("paymentSessionId")]
+        public string? PaymentSessionId { get; set; }
 
         [JsonPropertyName("stripeSessionId")]
         public string? StripeSessionId { get; set; }

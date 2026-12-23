@@ -8,7 +8,12 @@
     "BREVO_API_KEY": "xkeysib-your-brevo-api-key",
     "BREVO_SENDER_EMAIL": "info@your-client-domain.com",
     "LEAD_NOTIFICATION_EMAIL": "info@your-client-domain.com",
+    "PAYMENT_PROVIDER": "auto",
     "STRIPE_SECRET_KEY": "sk_test_your_stripe_secret_key",
+    "STRIPE_WEBHOOK_SECRET": "whsec_your_stripe_webhook_secret",
+    "COMMERCE360_API_KEY": "",
+    "COMMERCE360_MERCHANT_ID": "",
+    "COMMERCE360_API_BASE_URL": "",
     "DEPOSIT_LINK_150": "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/ReservationStation",
     "DEPOSIT_LINK_250": "https://fb245a92-2453-473e-b9ca-5f0665849ff6.paylinks.godaddy.com/DibsAndDollars",
     "ADMIN_SCHEDULE_PIN": "4254"
